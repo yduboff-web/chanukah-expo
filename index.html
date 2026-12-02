@@ -1111,45 +1111,76 @@ function renderTeacher(){
 function printGroupCodes(){
   const groups = (state.groups || []).slice().sort((a, b) => String(a.code).localeCompare(String(b.code)));
   if (!groups.length) { alert("Groups are still loading. Try again in a moment."); return; }
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem("expoCodeSheet") || "{}"); } catch (e) {}
+  const codeOf = g => String(g.code || "").toUpperCase();
+  let store = { classes: [] };
+  try { const j = JSON.parse(localStorage.getItem("expoClasses") || "null"); if (j && Array.isArray(j.classes)) store = j; } catch (e) {}
+  const save = () => { try { localStorage.setItem("expoClasses", JSON.stringify(store)); } catch (e) {} };
   const box = app.querySelector("#codepick");
-  const checks = groups.map(g => {
-    const code = String(g.code || "").toUpperCase();
-    const t = topicByN(g.topic);
-    const on = saved.codes ? saved.codes.includes(code) : false;
-    return `<label class="pickrow"><input type="checkbox" value="${esc(code)}"${on ? " checked" : ""}> <b>${esc(code)}</b> <span class="muted">${t ? txt(t.name) : ""}</span></label>`;
-  }).join("");
-  box.innerHTML = `<div class="section">
-    <h3>Print a sheet for your class</h3>
-    <p class="muted">Type your class name, tick only your groups, then print. The class name goes at the top of the sheet.</p>
-    <p><input type="text" id="cname" placeholder="Class name, e.g. Rabbi Duboff 6th" value="${esc(saved.name || "")}" style="width:100%;max-width:380px;padding:10px;border:1.5px solid var(--line);border-radius:8px"></p>
-    <p><button class="btn ghost" type="button" id="pickall">Select all</button> <button class="btn ghost" type="button" id="picknone">Clear</button></p>
-    <div class="pickgrid">${checks}</div>
-    <p style="margin-top:12px"><button class="btn" type="button" id="doprint">Print sheet</button> <button class="btn ghost" type="button" id="cancelprint">Cancel</button> <span class="muted" id="pickerr"></span></p>
-  </div>`;
+  let sel = store.classes.length ? "c0" : "all";
+  const assigned = () => new Set(store.classes.flatMap(c => c.codes));
+  const draw = () => {
+    const isClass = sel.startsWith("c") && sel !== "new";
+    const cls = isClass ? store.classes[Number(sel.slice(1))] : null;
+    const opts = store.classes.map((c, i) => `<option value="c${i}"${sel === "c" + i ? " selected" : ""}>${esc(c.name || "(unnamed)")} (${c.codes.length})</option>`).join("")
+      + `<option value="all"${sel === "all" ? " selected" : ""}>All groups</option><option value="un"${sel === "un" ? " selected" : ""}>Unassigned groups</option><option value="new"${sel === "new" ? " selected" : ""}>+ New class</option>`;
+    const editing = cls || sel === "new";
+    const cur = cls || { name: "", codes: [] };
+    const checks = editing ? groups.map(g => {
+      const code = codeOf(g), t = topicByN(g.topic);
+      return `<label class="pickrow"><input type="checkbox" value="${esc(code)}"${cur.codes.includes(code) ? " checked" : ""}> <b>${esc(code)}</b> <span class="muted">${t ? txt(t.name) : ""}</span></label>`;
+    }).join("") : "";
+    box.innerHTML = `<div class="section">
+      <h3>Print a sheet for a class</h3>
+      <p class="muted">Pick a class, or make one: name it and tick its groups. The sheet shows the class name and only those codes. Classes are remembered on this device.</p>
+      <p><select id="clspick" style="padding:10px;border:1.5px solid var(--line);border-radius:8px;max-width:100%">${opts}</select></p>
+      ${editing ? `<p><input type="text" id="cname" placeholder="Class name, e.g. Rabbi Duboff 6th" value="${esc(cur.name)}" style="width:100%;max-width:380px;padding:10px;border:1.5px solid var(--line);border-radius:8px"></p>
+      <p><button class="btn ghost" type="button" id="pickall">Select all</button> <button class="btn ghost" type="button" id="picknone">Clear</button> ${cls ? '<button class="btn ghost" type="button" id="delcls">Delete this class</button>' : ""}</p>
+      <div class="pickgrid">${checks}</div>` : (sel === "un" ? `<p class="muted">Groups not in any saved class: ${groups.filter(g => !assigned().has(codeOf(g))).length}</p>` : "")}
+      <p style="margin-top:12px"><button class="btn" type="button" id="doprint">Print sheet</button> <button class="btn ghost" type="button" id="cancelprint">Close</button> <span class="muted" id="pickerr"></span></p>
+    </div>`;
+    const boxes = () => Array.from(box.querySelectorAll('input[type=checkbox]'));
+    box.querySelector("#clspick").addEventListener("change", e => { sel = e.target.value; draw(); });
+    box.querySelector("#cancelprint").addEventListener("click", () => { box.innerHTML = ""; });
+    if (editing) {
+      box.querySelector("#pickall").addEventListener("click", () => boxes().forEach(c => c.checked = true));
+      box.querySelector("#picknone").addEventListener("click", () => boxes().forEach(c => c.checked = false));
+      const del = box.querySelector("#delcls");
+      if (del) del.addEventListener("click", () => {
+        if (!confirm("Delete this class from this device? The groups themselves are not affected.")) return;
+        store.classes.splice(Number(sel.slice(1)), 1); save(); sel = store.classes.length ? "c0" : "all"; draw();
+      });
+    }
+    box.querySelector("#doprint").addEventListener("click", () => {
+      let name = "", codes;
+      if (editing) {
+        name = box.querySelector("#cname").value.trim();
+        codes = boxes().filter(c => c.checked).map(c => c.value);
+        if (!name) { box.querySelector("#pickerr").textContent = "Give the class a name."; return; }
+        if (!codes.length) { box.querySelector("#pickerr").textContent = "Tick at least one group."; return; }
+        if (cls) { cls.name = name; cls.codes = codes; }
+        else { store.classes.push({ name, codes }); sel = "c" + (store.classes.length - 1); }
+        save();
+      } else if (sel === "un") {
+        name = "Unassigned groups";
+        codes = groups.filter(g => !assigned().has(codeOf(g))).map(codeOf);
+      } else { codes = groups.map(codeOf); }
+      if (!codes.length) { box.querySelector("#pickerr").textContent = "No groups to print."; return; }
+      const rows = groups.filter(g => codes.includes(codeOf(g))).map(g => {
+        const t = topicByN(g.topic);
+        return `<tr><td class="code">${esc(codeOf(g))}</td><td class="topic">${t ? txt(t.name) : ""}</td><td></td><td class="grade"></td></tr>`;
+      }).join("");
+      document.getElementById("print").innerHTML = `
+        <p class="bsd">בס״ד</p>
+        <h1>Chanukah Expo: Group Codes</h1>
+        ${name ? `<h2 class="codes-class">${esc(name)}</h2>` : ""}
+        <p class="codes-note">Write the student names and grade by hand. Keep this sheet on paper. Do not type names into the site.</p>
+        <table class="codes"><thead><tr><th>Code</th><th>Topic</th><th>Student name(s)</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>`;
+      window.print();
+      if (editing) draw();
+    });
+  };
+  draw();
   box.scrollIntoView({ behavior: "smooth", block: "start" });
-  const boxes = () => Array.from(box.querySelectorAll('input[type=checkbox]'));
-  box.querySelector("#pickall").addEventListener("click", () => boxes().forEach(c => c.checked = true));
-  box.querySelector("#picknone").addEventListener("click", () => boxes().forEach(c => c.checked = false));
-  box.querySelector("#cancelprint").addEventListener("click", () => { box.innerHTML = ""; });
-  box.querySelector("#doprint").addEventListener("click", () => {
-    const codes = boxes().filter(c => c.checked).map(c => c.value);
-    const name = box.querySelector("#cname").value.trim();
-    if (!codes.length) { box.querySelector("#pickerr").textContent = "Tick at least one group."; return; }
-    try { localStorage.setItem("expoCodeSheet", JSON.stringify({ name, codes })); } catch (e) {}
-    const rows = groups.filter(g => codes.includes(String(g.code || "").toUpperCase())).map(g => {
-      const t = topicByN(g.topic);
-      return `<tr><td class="code">${esc(String(g.code || "").toUpperCase())}</td><td class="topic">${t ? txt(t.name) : ""}</td><td></td><td class="grade"></td></tr>`;
-    }).join("");
-    document.getElementById("print").innerHTML = `
-      <p class="bsd">בס״ד</p>
-      <h1>Chanukah Expo: Group Codes</h1>
-      ${name ? `<h2 class="codes-class">${esc(name)}</h2>` : ""}
-      <p class="codes-note">Write the student names and grade by hand. Keep this sheet on paper. Do not type names into the site.</p>
-      <table class="codes"><thead><tr><th>Code</th><th>Topic</th><th>Student name(s)</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>`;
-    window.print();
-  });
 }
 function renderGroupRows(){
   const body = app.querySelector("#trows");
