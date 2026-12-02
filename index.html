@@ -163,6 +163,9 @@ main.panel{padding:28px 0 64px}
 
 /* ---------- Teacher ---------- */
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.pickrow{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;cursor:pointer}
+.pickrow input{width:18px;height:18px}
 .tgrid button{text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
 .tgrid button:hover{border-color:var(--gold)}
 .tgrid .n{color:var(--gold);font-weight:600;margin-right:6px}
@@ -312,6 +315,7 @@ body.has-tabs.topic-wide .top .wrap,body.has-tabs.topic-wide .tabs .wrap,body.ha
   #print table.codes .code{font-size:13pt;font-weight:bold;letter-spacing:.5pt;width:1.6in}
   #print table.codes .topic{width:1.9in;font-size:10pt}
   #print table.codes .grade{width:.8in}
+  #print .codes-class{font-family:Arial,sans-serif;font-size:14pt;text-align:center;margin:0 0 8pt}
   #print .codes-note{font-size:10pt;margin:0 0 10pt;text-align:center}
   /* Reading print: only when #print has class "rp" */
   @page reading{
@@ -1043,10 +1047,11 @@ function renderTeacher(){
     </div></header>
     <main class="panel"><div class="wrap">
       <div class="section"><h2>Groups</h2>
-        <p><button class="btn ghost" type="button" id="printcodes">Print group codes</button> <span class="muted">A sheet of every group code with blanks to write in names and grade by hand.</span></p>
+        <p><button class="btn ghost" type="button" id="printcodes">Print group codes</button> <span class="muted">A sheet of group codes for your class, with blanks to write in names and grade by hand.</span></p>
         <div class="table-wrap"><table><thead><tr><th>Code</th><th>Grade</th><th>Topic</th><th>Proposal</th><th>Updated</th><th>Best quiz</th></tr></thead><tbody id="trows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
       </div>
       <div id="detail"></div>
+      <div id="codepick"></div>
       <div class="section"><h2>Preview a topic</h2>
         <p class="muted">Opens the page a group with that topic will see.</p>
         <div class="tgrid">${D.topics.map(t => `<button type="button" data-n="${t.n}"><span class="n">${t.n}</span>${txt(t.name)}</button>`).join("")}</div>
@@ -1106,17 +1111,45 @@ function renderTeacher(){
 function printGroupCodes(){
   const groups = (state.groups || []).slice().sort((a, b) => String(a.code).localeCompare(String(b.code)));
   if (!groups.length) { alert("Groups are still loading. Try again in a moment."); return; }
-  const rows = groups.map(g => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("expoCodeSheet") || "{}"); } catch (e) {}
+  const box = app.querySelector("#codepick");
+  const checks = groups.map(g => {
+    const code = String(g.code || "").toUpperCase();
     const t = topicByN(g.topic);
-    const tn = t ? txt(t.name) : "";
-    return `<tr><td class="code">${esc(String(g.code || "").toUpperCase())}</td><td class="topic">${tn}</td><td></td><td class="grade"></td></tr>`;
+    const on = saved.codes ? saved.codes.includes(code) : false;
+    return `<label class="pickrow"><input type="checkbox" value="${esc(code)}"${on ? " checked" : ""}> <b>${esc(code)}</b> <span class="muted">${t ? txt(t.name) : ""}</span></label>`;
   }).join("");
-  document.getElementById("print").innerHTML = `
-    <p class="bsd">בס״ד</p>
-    <h1>Chanukah Expo: Group Codes</h1>
-    <p class="codes-note">Write the student names and grade by hand. Keep this sheet on paper. Do not type names into the site.</p>
-    <table class="codes"><thead><tr><th>Code</th><th>Topic</th><th>Student name(s)</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>`;
-  window.print();
+  box.innerHTML = `<div class="section">
+    <h3>Print a sheet for your class</h3>
+    <p class="muted">Type your class name, tick only your groups, then print. The class name goes at the top of the sheet.</p>
+    <p><input type="text" id="cname" placeholder="Class name, e.g. Rabbi Duboff 6th" value="${esc(saved.name || "")}" style="width:100%;max-width:380px;padding:10px;border:1.5px solid var(--line);border-radius:8px"></p>
+    <p><button class="btn ghost" type="button" id="pickall">Select all</button> <button class="btn ghost" type="button" id="picknone">Clear</button></p>
+    <div class="pickgrid">${checks}</div>
+    <p style="margin-top:12px"><button class="btn" type="button" id="doprint">Print sheet</button> <button class="btn ghost" type="button" id="cancelprint">Cancel</button> <span class="muted" id="pickerr"></span></p>
+  </div>`;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  const boxes = () => Array.from(box.querySelectorAll('input[type=checkbox]'));
+  box.querySelector("#pickall").addEventListener("click", () => boxes().forEach(c => c.checked = true));
+  box.querySelector("#picknone").addEventListener("click", () => boxes().forEach(c => c.checked = false));
+  box.querySelector("#cancelprint").addEventListener("click", () => { box.innerHTML = ""; });
+  box.querySelector("#doprint").addEventListener("click", () => {
+    const codes = boxes().filter(c => c.checked).map(c => c.value);
+    const name = box.querySelector("#cname").value.trim();
+    if (!codes.length) { box.querySelector("#pickerr").textContent = "Tick at least one group."; return; }
+    try { localStorage.setItem("expoCodeSheet", JSON.stringify({ name, codes })); } catch (e) {}
+    const rows = groups.filter(g => codes.includes(String(g.code || "").toUpperCase())).map(g => {
+      const t = topicByN(g.topic);
+      return `<tr><td class="code">${esc(String(g.code || "").toUpperCase())}</td><td class="topic">${t ? txt(t.name) : ""}</td><td></td><td class="grade"></td></tr>`;
+    }).join("");
+    document.getElementById("print").innerHTML = `
+      <p class="bsd">בס״ד</p>
+      <h1>Chanukah Expo: Group Codes</h1>
+      ${name ? `<h2 class="codes-class">${esc(name)}</h2>` : ""}
+      <p class="codes-note">Write the student names and grade by hand. Keep this sheet on paper. Do not type names into the site.</p>
+      <table class="codes"><thead><tr><th>Code</th><th>Topic</th><th>Student name(s)</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table>`;
+    window.print();
+  });
 }
 function renderGroupRows(){
   const body = app.querySelector("#trows");
