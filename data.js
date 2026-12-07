@@ -23,7 +23,7 @@ window.EXPO = {
     },
     {
       "date": "2026-12-09",
-      "what": "Practice expo"
+      "what": "More prep"
     },
     {
       "date": "2026-12-10",
