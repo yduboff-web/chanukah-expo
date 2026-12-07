@@ -490,7 +490,7 @@ function renderSplash(){
 }
 
 /* ================= DASHBOARD ================= */
-const TABS = [["topic","Your topic"],["wheel","Idea wheel"],["quiz","Review game"],["proposal","Proposal"],["dates","Deadlines"]];
+const TABS = [["topic","Your topic"],["expo","Expo prep"],["wheel","Idea wheel"],["quiz","Review game"],["proposal","Proposal"],["dates","Deadlines"]];
 
 function openGroup(g, preview){
   if (!preview && !topicByN(g.topic)) {
@@ -535,7 +535,7 @@ function renderDash(){
   const lo = app.querySelector("#logout"); if (lo) lo.addEventListener("click", () => signOut(auth));
   const bk = app.querySelector("#back"); if (bk) bk.addEventListener("click", renderTeacher);
   const panel = app.querySelector("#panel");
-  ({ topic: panelTopic, wheel: panelWheel, quiz: panelQuiz, proposal: panelProposal, dates: panelDates })[state.tab](panel, t);
+  ({ topic: panelTopic, expo: panelExpo, wheel: panelWheel, quiz: panelQuiz, proposal: panelProposal, dates: panelDates })[state.tab](panel, t);
 }
 
 /* ----- Your topic ----- */
@@ -1012,6 +1012,40 @@ function printProposal(panel, t){
     ${FIELDS.map(([k, l]) => `<p class="row"><b>${l}</b></p><div class="box">${esc(d[k] || "")}</div>`).join("")}
     <p class="row"><b>Approved:</b> ______________________</p>`;
   window.print();
+}
+
+/* ----- Expo prep ----- */
+const EXPO_NEEDS = {
+  1: { have: ["Trifold", "Menorah (the conference room has one)"], home: [] },
+  2: { have: ["Trifold", "Vegetable oil", "Corn syrup"], home: ["Water", "Bottle cap", "Metal screw", "Ping pong ball", "A grape"] },
+  3: { have: ["Trifold", "Bottle of olive oil for show", "Plates and napkins"], home: ["Frozen latkes", "4 potatoes"], note: "Food needs the school's OK first." },
+  5: { have: ["Trifold", "Index cards", "12-pack of markers"], home: [] },
+  6: { have: ["Trifold", "5 boxes of pareve gelt"], home: ["Many dreidels for the guessing game", "Dreidels marked \u05E0 \u05D2 \u05D4 \u05E4", "Dreidels marked \u05E0 \u05D2 \u05D4 \u05E9"] },
+  10: { have: ["Trifold", "Popsicle sticks", "Hot glue gun (the school has one)"], home: [] },
+  11: { have: ["Trifold", "White masking tape", "Air-dry clay (the school has it)"], home: [] },
+  15: { have: ["Trifold", "Index cards", "Cups (the school has them)"], home: ["Bowl", "Ping pong ball (check the school first)"] },
+  17: { have: ["Trifold", "Paint (the art room has lots)"], home: ["Menorah with candles", "Cardboard box big enough for a menorah"] },
+  18: { have: ["Trifold", "Index cards", "Popsicle sticks", "Cotton balls", "Paper, markers, Sharpies, scissors, glue and tape (the school has them)"], home: [] }
+};
+function panelExpo(panel, t){
+  const n = EXPO_NEEDS[t.n] || { have: [], home: [] };
+  const list = a => a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "<p>Nothing.</p>";
+  panel.innerHTML = `
+    <div class="section"><h2>Expo preparation</h2>
+      <ul>
+        <li><b>Mon and Tue:</b> finish the write-up for your trifold, get your items (below), and practice explaining your booth out loud.</li>
+        <li><b>Wed 12/9:</b> more prep.</li>
+        <li><b>Thu 12/10:</b> Expo, 2:15 to 3:10 PM in the Beit Midrash. Visiting classes go booth to booth. Every booth should teach something and be enjoyable.</li>
+        <li>Know what you are showing, who says what, and who brings what.</li>
+        <li><b>Finished early?</b> Practice showing your booth to your teacher, or to another group that is also done, while your teacher watches how you do. Or help another group.</li>
+      </ul>
+    </div>
+    <div class="section"><h2>What your group needs</h2>
+      <h3>Ordered, or at school</h3>${list(n.have)}
+      <h3>Bring from home</h3>${list(n.home)}
+      ${n.note ? `<p>${esc(n.note)}</p>` : ""}
+      <p>Not sure where something is? Ask your teacher.</p>
+    </div>`;
 }
 
 /* ----- Deadlines ----- */
